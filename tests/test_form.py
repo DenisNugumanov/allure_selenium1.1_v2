@@ -1,4 +1,5 @@
 import pytest
+import allure
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.options import Options
@@ -18,67 +19,86 @@ def driver():
     driver.quit()
 
 
-    # 1. Тест успешного входа
+# 1. Тест успешного входа
+@allure.epic("Авторизация на сайте")
+@allure.feature("Логин")
+@allure.story("Успешная авторизация")
+@allure.title("Тест успешного входа в систему")
+@allure.description("""
+    Тест проверяет успешную авторизацию пользователя:
+    1. Открытие страницы логина
+    2. Ввод корректных учетных данных (tomsmith / SuperSecretPassword!)
+    3. Нажатие кнопки входа
+    4. Проверка успешного входа через flash-сообщение, кнопку logout и URL
+""")
+@allure.severity(allure.severity_level.CRITICAL)
 def test_successful_login(driver):
+    with allure.step("Открыть страницу авторизации"):
+        driver.get("https://the-internet.herokuapp.com/login")
 
-    # Открываем страницу формы авторизации
-    driver.get("https://the-internet.herokuapp.com/login")
+    with allure.step("Ввести имя пользователя"):
+        text_input = driver.find_element(By.ID, "username")
+        text_input.clear()
+        text_input.send_keys("tomsmith")
+        allure.attach("tomsmith", name="Username", attachment_type=allure.attachment_type.TEXT)
 
-    # Заполняем текстовое поле
-    text_input = driver.find_element(By.ID, "username") # Находим ID
-    text_input.clear() # Очищаем поле
-    text_input.send_keys("tomsmith") # Вводим данные для успешной авторизации
+    with allure.step("Ввести пароль"):
+        password_input = driver.find_element(By.ID, "password")
+        password_input.clear()
+        password_input.send_keys("SuperSecretPassword!")
+        allure.attach("********", name="Password", attachment_type=allure.attachment_type.TEXT)
 
-    # Заполняем поле пароля
-    password_input = driver.find_element(By.ID, "password")
-    password_input.clear()
-    password_input.send_keys("SuperSecretPassword!") # Вводим данные для успешной авторизации
+    with allure.step("Нажать кнопку входа"):
+        login_button = driver.find_element(By.CSS_SELECTOR, "button[type='submit']")
+        login_button.click()
 
-    # Находим кнопку отправки формы для входа
-    login_button = driver.find_element(By.CSS_SELECTOR, "button[type='submit']")
+    with allure.step("Проверить успешную авторизацию"):
+        flash_message = driver.find_element(By.ID, "flash")
+        logout_button = driver.find_element(By.CSS_SELECTOR, "a.button.secondary.radius")
 
-    # Кликаем на кнопку входа
-    login_button.click()
+        allure.attach(flash_message.text, name="Flash message", attachment_type=allure.attachment_type.TEXT)
 
-    # Проверяем успешную авторизацию
-    # После успешного входа появляется flash-сообщение и кнопка logout
-    flash_message = driver.find_element(By.ID, "flash")
-    logout_button = driver.find_element(By.CSS_SELECTOR, "a.button.secondary.radius")
-
-    # Ассерты для проверки успешной авторизации
-    assert "You logged into a secure area!" in flash_message.text
-    assert logout_button.is_displayed()
-    assert "/secure" in driver.current_url
-
+        assert "You logged into a secure area!" in flash_message.text
+        assert logout_button.is_displayed()
+        assert "/secure" in driver.current_url
 
 
-    # 2. Тест неудачного входа
+# 2. Тест неудачного входа
+@allure.epic("Авторизация на сайте")
+@allure.feature("Логин")
+@allure.story("Неудачная авторизация")
+@allure.title("Тест неудачного входа с неверными учетными данными")
+@allure.description("""
+    Тест проверяет поведение системы при неудачной авторизации:
+    1. Открытие страницы логина
+    2. Ввод некорректных учетных данных
+    3. Нажатие кнопки входа
+    4. Проверка сообщения об ошибке и что мы остались на странице логина
+""")
+@allure.severity(allure.severity_level.NORMAL)
 def test_unsuccessful_login(driver):
-    # Открываем страницу формы авторизации
-    driver.get("https://the-internet.herokuapp.com/login")
+    with allure.step("Открыть страницу авторизации"):
+        driver.get("https://the-internet.herokuapp.com/login")
 
-    # Заполняем текстовое поле
-    text_input = driver.find_element(By.ID, "username")  # Находим ID
-    text_input.clear()  # Очищаем поле
-    text_input.send_keys("Denis")  # Вводим неверные данные для авторизации
+    with allure.step("Ввести неверное имя пользователя"):
+        text_input = driver.find_element(By.ID, "username")
+        text_input.clear()
+        text_input.send_keys("Denis")
+        allure.attach("Denis", name="Invalid Username", attachment_type=allure.attachment_type.TEXT)
 
-    # Заполняем поле пароля
-    password_input = driver.find_element(By.ID, "password")
-    password_input.clear()
-    password_input.send_keys("HGFhgh3434")  # Вводим неверные данные для авторизации
+    with allure.step("Ввести неверный пароль"):
+        password_input = driver.find_element(By.ID, "password")
+        password_input.clear()
+        password_input.send_keys("HGFhgh3434")
+        allure.attach("HGFhgh3434", name="Invalid Password", attachment_type=allure.attachment_type.TEXT)
 
-    # Находим кнопку отправки формы для входа
-    login_button = driver.find_element(By.CSS_SELECTOR, "button[type='submit']")
+    with allure.step("Нажать кнопку входа"):
+        login_button = driver.find_element(By.CSS_SELECTOR, "button[type='submit']")
+        login_button.click()
 
-    # Кликаем на кнопку входа
-    login_button.click()
+    with allure.step("Проверить сообщение об ошибке"):
+        flash_message = driver.find_element(By.ID, "flash")
+        allure.attach(flash_message.text, name="Error message", attachment_type=allure.attachment_type.TEXT)
 
-    # Проверяем сообщение об ошибке
-    flash_message = driver.find_element(By.ID, "flash")
-
-    # Ассерты для проверки неудачной авторизации
-    assert "Your username is invalid!" in flash_message.text
-    assert "/login" in driver.current_url  # Остаемся на странице логина
-
-
-    driver.quit()
+        assert "Your username is invalid!" in flash_message.text
+        assert "/login" in driver.current_url
