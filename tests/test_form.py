@@ -1,104 +1,95 @@
 import pytest
 import allure
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.options import Options
+from pages.login_page import LoginPage
 
 
-@pytest.fixture
-def driver():
-    # Selenium Manager will auto-download the appropriate driver
-    options = Options()
-    options.add_argument("--headless")  # run without UI
-    options.add_argument("--no-sandbox")  # required in many CI environments
-    options.add_argument("--disable-dev-shm-usage")  # overcome limited /dev/shm size on Linux
-
-    driver = webdriver.Chrome(options=options)
-    driver.implicitly_wait(10)
-    yield driver
-    driver.quit()
-
-
-# 1. Тест успешного входа
 @allure.epic("Авторизация на сайте")
 @allure.feature("Логин")
-@allure.story("Успешная авторизация")
-@allure.title("Тест успешного входа в систему")
-@allure.description("""
-    Тест проверяет успешную авторизацию пользователя:
-    1. Открытие страницы логина
-    2. Ввод корректных учетных данных (tomsmith / SuperSecretPassword!)
-    3. Нажатие кнопки входа
-    4. Проверка успешного входа через flash-сообщение, кнопку logout и URL
-""")
-@allure.severity(allure.severity_level.CRITICAL)
-def test_successful_login(driver):
-    with allure.step("Открыть страницу авторизации"):
-        driver.get("https://the-internet.herokuapp.com/login")
+class TestLogin:
+    """Тесты для проверки авторизации"""
 
-    with allure.step("Ввести имя пользователя"):
-        text_input = driver.find_element(By.ID, "username")
-        text_input.clear()
-        text_input.send_keys("tomsmith")
-        allure.attach("tomsmith", name="Username", attachment_type=allure.attachment_type.TEXT)
+    @allure.story("Успешная авторизация")
+    @allure.title("Тест успешного входа в систему")
+    @allure.description("""
+        Тест проверяет успешную авторизацию пользователя:
+        1. Открытие страницы логина
+        2. Ввод корректных учетных данных (tomsmith / SuperSecretPassword!)
+        3. Нажатие кнопки входа
+        4. Проверка успешного входа через flash-сообщение, кнопку logout и URL
+    """)
+    @allure.severity(allure.severity_level.CRITICAL)
+    @allure.tag("smoke", "positive", "login")
+    @allure.link("https://the-internet.herokuapp.com/login", name="Test URL")
+    def test_successful_login(self, login_page: LoginPage):
+        """Тест успешного входа"""
+        # Используем цепочку методов Page Object
+        (login_page
+         .open()
+         .login("tomsmith", "SuperSecretPassword!")
+         .verify_successful_login())
 
-    with allure.step("Ввести пароль"):
-        password_input = driver.find_element(By.ID, "password")
-        password_input.clear()
-        password_input.send_keys("SuperSecretPassword!")
-        allure.attach("********", name="Password", attachment_type=allure.attachment_type.TEXT)
+        # Дополнительная проверка: убеждаемся, что flash сообщение не содержит ошибку
+        flash_message = login_page.get_flash_message()
+        assert "invalid" not in flash_message.lower(), \
+            "Flash message contains error text despite successful login"
 
-    with allure.step("Нажать кнопку входа"):
-        login_button = driver.find_element(By.CSS_SELECTOR, "button[type='submit']")
-        login_button.click()
+    @allure.story("Неудачная авторизация")
+    @allure.title("Тест неудачного входа с неверными учетными данными")
+    @allure.description("""
+        Тест проверяет поведение системы при неудачной авторизации:
+        1. Открытие страницы логина
+        2. Ввод некорректных учетных данных
+        3. Нажатие кнопки входа
+        4. Проверка сообщения об ошибке и что мы остались на странице логина
+    """)
+    @allure.severity(allure.severity_level.NORMAL)
+    @allure.tag("negative", "login", "invalid_credentials")
+    def test_unsuccessful_login(self, login_page: LoginPage):
+        """Тест неудачного входа"""
+        # Используем Page Object для теста неудачного входа
+        (login_page
+         .open()
+         .login("Denis", "HGFhgh3434")
+         .verify_unsuccessful_login())
 
-    with allure.step("Проверить успешную авторизацию"):
-        flash_message = driver.find_element(By.ID, "flash")
-        logout_button = driver.find_element(By.CSS_SELECTOR, "a.button.secondary.radius")
+    @allure.story("Проверка сообщений об ошибках")
+    @allure.title("Тест проверки сообщения об ошибке при пустых полях")
+    @allure.description("""
+        Тест проверяет, что при попытке входа с пустыми полями
+        отображается соответствующее сообщение об ошибке
+    """)
+    @allure.severity(allure.severity_level.MINOR)
+    def test_empty_credentials_login(self, login_page: LoginPage):
+        """Тест с пустыми учетными данными"""
+        login_page.open()
 
-        allure.attach(flash_message.text, name="Flash message", attachment_type=allure.attachment_type.TEXT)
+        with allure.step("Попытка входа с пустыми полями"):
+            login_page.click_login()
 
-        assert "You logged into a secure area!" in flash_message.text
-        assert logout_button.is_displayed()
-        assert "/secure" in driver.current_url
+        with allure.step("Проверка сообщения об ошибке"):
+            flash_message = login_page.get_flash_message()
+            allure.attach(flash_message, name="Error message",
+                          attachment_type=allure.attachment_type.TEXT)
+            assert "Your username is invalid!" in flash_message or \
+                   "username" in flash_message.lower()
 
+    @allure.story("Проверка сообщений об ошибках")
+    @allure.title("Тест проверки сообщения об ошибке при неверном пароле")
+    @allure.description("""
+        Тест проверяет, что при вводе верного логина и неверного пароля
+        отображается сообщение об ошибке
+    """)
+    def test_invalid_password_login(self, login_page: LoginPage):
+        """Тест с неверным паролем"""
+        login_page.open()
 
-# 2. Тест неудачного входа
-@allure.epic("Авторизация на сайте")
-@allure.feature("Логин")
-@allure.story("Неудачная авторизация")
-@allure.title("Тест неудачного входа с неверными учетными данными")
-@allure.description("""
-    Тест проверяет поведение системы при неудачной авторизации:
-    1. Открытие страницы логина
-    2. Ввод некорректных учетных данных
-    3. Нажатие кнопки входа
-    4. Проверка сообщения об ошибке и что мы остались на странице логина
-""")
-@allure.severity(allure.severity_level.NORMAL)
-def test_unsuccessful_login(driver):
-    with allure.step("Открыть страницу авторизации"):
-        driver.get("https://the-internet.herokuapp.com/login")
+        with allure.step("Вход с неверным паролем"):
+            login_page.enter_username("tomsmith")
+            login_page.enter_password("WrongPassword123")
+            login_page.click_login()
 
-    with allure.step("Ввести неверное имя пользователя"):
-        text_input = driver.find_element(By.ID, "username")
-        text_input.clear()
-        text_input.send_keys("Denis")
-        allure.attach("Denis", name="Invalid Username", attachment_type=allure.attachment_type.TEXT)
-
-    with allure.step("Ввести неверный пароль"):
-        password_input = driver.find_element(By.ID, "password")
-        password_input.clear()
-        password_input.send_keys("HGFhgh3434")
-        allure.attach("HGFhgh3434", name="Invalid Password", attachment_type=allure.attachment_type.TEXT)
-
-    with allure.step("Нажать кнопку входа"):
-        login_button = driver.find_element(By.CSS_SELECTOR, "button[type='submit']")
-        login_button.click()
-
-    with allure.step("Проверить сообщение об ошибке"):
-        flash_message = driver.find_element(By.ID, "flash")
-        allure.attach(flash_message.text, name="Error message", attachment_type=allure.attachment_type.TEXT)
-
-        assert "Your username is invalid!" in flash_message.text
-        assert "/login" in driver.current_url
+        with allure.step("Проверка сообщения об ошибке"):
+            flash_message = login_page.get_flash_message()
+            allure.attach(flash_message, name="Error message",
+                          attachment_type=allure.attachment_type.TEXT)
+            assert "Your password is invalid!" in flash_message

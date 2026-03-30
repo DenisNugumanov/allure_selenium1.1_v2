@@ -1,0 +1,75 @@
+name: Run Selenium Tests with Allure Report
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    - name: Install Allure
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y wget
+        wget https://github.com/allure-framework/allure2/releases/download/2.24.1/allure_2.24.1-1_all.deb
+        sudo dpkg -i allure_2.24.1-1_all.deb
+
+    - name: Run tests with Allure
+      run: |
+        # Запускаем конкретный файл test_form.py
+        pytest tests/test_form.py --alluredir=allure-results --clean-alluredir
+        # Или можно запустить все тесты в папке tests:
+        # pytest tests/ --alluredir=allure-results --clean-alluredir
+      continue-on-error: true
+
+    - name: Generate Allure Report
+      run: |
+        allure generate allure-results -o allure-report --clean
+
+    - name: Upload Allure Results
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: allure-results
+        path: allure-results
+        retention-days: 30
+
+    - name: Upload Allure Report
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: allure-report
+        path: allure-report
+        retention-days: 30
+
+    - name: Deploy to GitHub Pages
+      uses: peaceiris/actions-gh-pages@v3
+      if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./allure-report
+        destination_dir: .
+        publish_branch: gh-pages
+
+    - name: Get Allure Report URL
+      if: always()
+      run: |
+        echo "Allure Report URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
